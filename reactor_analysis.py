@@ -31,7 +31,15 @@ class Reactor:
                 "Misc effects correction": 1
             }
             self.systemThermal = {
-                "Specific power limit": 1.0
+                "Specific power limit": 1.0,
+                "Fuel geometry": "Spherical",
+                "Characteristic dimension":  0.017,
+                "Flow area per unit cross section": 10,
+                "Coolant inlet temperature":   500,
+                "Coolant outlet temperature": 1150,
+                "Coolant mode": "1-phase",
+                "Coolant specific heat": 5103,
+                "Coolant molecular mass": 40,
             }
             self.moderation = {
                 "Moderator molecular weight": 93,
@@ -51,11 +59,20 @@ class Reactor:
             self.pressureVessel = {
                 "Pressure vessel radius correction": 1.09,
                 "Pressure vessel length correction": 1.4,
-                "Pressure vessel locator": 0,
-                "Nominal pressure": 0.15,
+                "Pressure vessel radius locator": 0,
+                "Nominal pressure": 0.5,
                 "Pressure vessel strength": 280,
                 "Pressure vessel density": 8570,
                 "Minimum pressure vessel thickness": 2e-3
+            }
+            self.IandC = {
+                "Fixed I&C mass": 126,
+                "Area-dependent I&C mass": 707,
+                "Distance-dependent I&C": 2.7
+            }
+            self.safety = {
+                "Misc radius constant": 248,
+                "Control rod radius constant": 389
             }
 
         elif designBasis == "Liquid Metal Cooled":
@@ -123,7 +140,38 @@ class Reactor:
             "I&C": 0,
             "Safety": 0,
         }
-    
+
+    def thermalAnalysis(self):
+        # Inputs
+        # coolant type, phase, temperature
+        # fuel max temp, conductivity, encapsulation - cladding max temp, conductivity, thickness
+        # fuel assembly dimensions
+        try:
+            if self.systemThermal["Coolant mode"] == "1-phase":
+                if self.systemThermal["Fuel geometry"] == "Spherical":
+                    # Fuel geometry is spherical particles packed into a tight bed, with dept characteristic_length
+                    # Use spherical packed-bed heat transfer coefficients, Gunn correlation
+
+                    # First calculate the fluid flow through the bed
+                    coolantMDot_kg_s = self.thermalPower_MW * 1e6/ (
+                        (self.systemThermal["Coolant outlet temperature"] - self.systemThermal["Coolant inlet temperature"])
+                    * self.systemThermal["Coolant specific heat"])
+                    print(coolantMDot_kg_s)
+
+                    coolantAverageDensity_kg_m3 = self.pressureVessel["Nominal pressure"] * 1e6 / ((8314 / self.systemThermal["Coolant molecular mass"]) * (
+                            self.systemThermal["Coolant outlet temperature"] + self.systemThermal["Coolant inlet temperature"]))
+                    print(coolantAverageDensity_kg_m3)
+
+                    coolantFlowArea_m2 = np.power(self.coreDiameter_m, 2) * np.pi * self.systemThermal["Flow area per unit cross section"]
+                    coolantFlowVelocity_m_s = coolantMDot_kg_s / (coolantAverageDensity_kg_m3 * coolantFlowArea_m2)
+                    print(coolantFlowVelocity_m_s)
+
+
+        except:
+            pass
+
+
+
     def calculateFuelMass_kg(self):
         # Fuel burnt during reactor operation
         fuelBurnt_kg = 0.38 * self.thermalPower_MW * self.operatingLife_yr / self.fuelEnrichment
@@ -440,26 +488,25 @@ class Shielding:
                 
 
 #pwr = np.logspace(-1, 3, 9)
-"""pwr = np.logspace(-2.5, 0.5, 4)
-enrich = [0.97]
-spwt = [[]]
-for e_i,e in enumerate(enrich):
-    for p in pwr:
-        r = Reactor(p, 7, e, 1.25, "Liquid Metal Cooled")
-        r.calculateReactorMass_kg()
-        spwt[e_i].append(r.mass_kg["Total"])
+# pwr = np.logspace(-2.5, 0.5, 4)
+# enrich = [0.97]
+# spwt = [[]]
+# for e_i,e in enumerate(enrich):
+#     for p in pwr:
+#         r = Reactor(p, 7, e, 1.25, "Liquid Metal Cooled")
+#         r.calculateReactorMass_kg()
+#         spwt[e_i].append(r.mass_kg["Total"])
+#
+# import matplotlib.pyplot as plt
+# for i in spwt:
+#     plt.plot(pwr, i)
+# #plt.xscale("log")
+# #plt.yscale("log")
+# plt.show()
 
-import matplotlib.pyplot as plt
-for i in spwt:
-    plt.plot(pwr, i)
-#plt.xscale("log")
-#plt.yscale("log")
-plt.show()
-"""
-r1 = Reactor(1/0.042, 7, 0.97, 1.25, "Liquid Metal Cooled")
+r1 = Reactor(1/0.042, 7, 0.97, 1.25, "Particle Bed Bimodal ZrH1.7")
 
 r1.calculateReactorMass_kg()
 
-s1 = Shielding(1/0.042, 7, r1.pressureVesselLength_m, r1.pressureVesselDiameter_m, r1.coreDiameter_m, 22.5, 5e5, 1e13, 100)
-s1.calculateShieldThickness()
-s1.calculateShieldMass()
+r1.thermalAnalysis()
+
