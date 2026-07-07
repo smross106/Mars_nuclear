@@ -23,24 +23,37 @@ class Reactor:
             self.cladding = {
                 "Minimum cladding thickness": 5e-4,
                 "Cladding outer radius": 1e-2,
-                "Size ratio cladding thickness to radius": 0.129
+                "Size ratio cladding thickness to radius": 0.129,
             }
             self.materials = {
                 "Average core density": 5431,
                 "Fuel density": 13730,
-                "Misc effects correction": 1
+                "Misc effects correction": 1,
+                "Cladding thermal conductivity": 52,
+                "Gap thermal conductivity": 0.46,
+                "Fuel thermal conductivity": 26,
             }
             self.systemThermal = {
                 "Specific power limit": 1.0,
-                "Fuel geometry": "Spherical",
+                "Fuel geometry": "Cylindrical",
                 "Characteristic dimension":  0.017,
                 "Flow area per unit cross section": 10,
                 "Coolant inlet temperature":   500,
                 "Coolant outlet temperature": 1150,
                 "Coolant mode": "1-phase",
-                "Coolant specific heat": 5103,
-                "Coolant molecular mass": 40,
+                "Fuel maximum temperature": 1650,
             }
+            self.coolant = {
+                "Molecular mass": 40,
+                "Specific heat": 5103,
+                "Dynamic viscosity": 1e-6,
+                "Density": "Ideal gas",
+                "Pressure": 10e5,
+                "Prandtl": 0.9,
+                "Thermal conductivity": 1,
+            }
+
+
             self.moderation = {
                 "Moderator molecular weight": 93,
                 "Molecular ratio moderator to fuel": 10,
@@ -148,27 +161,85 @@ class Reactor:
         # fuel assembly dimensions
         try:
             if self.systemThermal["Coolant mode"] == "1-phase":
+                # First calculate the fluid flow through the bed
+                coolantMDot_kg_s = self.thermalPower_MW * 1e6 / (
+                        (self.systemThermal["Coolant outlet temperature"] - self.systemThermal[
+                            "Coolant inlet temperature"])
+                        * self.coolant["Specific heat"])
+
+                if self.coolant["Density"] == "Ideal gas":
+                    coolantAverageDensity_kg_m3 = self.coolant["Pressure"]/ (
+                                (8314 / self.coolant["Molecular mass"]) * (
+                                self.systemThermal["Coolant outlet temperature"] + self.systemThermal[
+                            "Coolant inlet temperature"]))
+                else:
+                    coolantAverageDensity_kg_m3 = self.coolant["Density"]
+
                 if self.systemThermal["Fuel geometry"] == "Spherical":
                     # Fuel geometry is spherical particles packed into a tight bed, with dept characteristic_length
-                    # Use spherical packed-bed heat transfer coefficients, Gunn correlation
+                    # Use spherical packed-bed heat transfer coefficients, Wakao correlation
+                    bulkCoolantFlowArea_m2 = np.power(self.coreDiameter_m, 2) * np.pi * self.systemThermal["Flow area per unit cross section"]
+                    bulkCoolantFlowVelocity_m_s = coolantMDot_kg_s / (coolantAverageDensity_kg_m3 * bulkCoolantFlowArea_m2)
 
-                    # First calculate the fluid flow through the bed
-                    coolantMDot_kg_s = self.thermalPower_MW * 1e6/ (
-                        (self.systemThermal["Coolant outlet temperature"] - self.systemThermal["Coolant inlet temperature"])
-                    * self.systemThermal["Coolant specific heat"])
-                    print(coolantMDot_kg_s)
+                elif self.systemThermal["Fuel geometry"] == "Cylindrical":
+                    # Fuel geometry is cylinderical fuel rods packed hexagonally, with flow through axial passages
+                    # Use straight flow correlation
+                    cellHexagonArea_m2 = 2.6 * np.power(2*self.cladding["Cladding outer radius"] + 5e-4, 2)
 
-                    coolantAverageDensity_kg_m3 = self.pressureVessel["Nominal pressure"] * 1e6 / ((8314 / self.systemThermal["Coolant molecular mass"]) * (
-                            self.systemThermal["Coolant outlet temperature"] + self.systemThermal["Coolant inlet temperature"]))
-                    print(coolantAverageDensity_kg_m3)
+                    bulkCoolantFlowArea_m2 = np.power(self.coreDiameter_m, 2) * np.pi * (
+                            (cellHexagonArea_m2 - (np.pi * np.power(self.cladding["Cladding outer radius"], 2))) / cellHexagonArea_m2)
+                    bulkCoolantFlowVelocity_m_s = coolantMDot_kg_s / (coolantAverageDensity_kg_m3 * bulkCoolantFlowArea_m2)
 
-                    coolantFlowArea_m2 = np.power(self.coreDiameter_m, 2) * np.pi * self.systemThermal["Flow area per unit cross section"]
-                    coolantFlowVelocity_m_s = coolantMDot_kg_s / (coolantAverageDensity_kg_m3 * coolantFlowArea_m2)
-                    print(coolantFlowVelocity_m_s)
+                    flowReynoldsNumber = bulkCoolantFlowVelocity_m_s * self.coreLength_m * coolantAverageDensity_kg_m3 / self.coolant["Dynamic viscosity"]
 
+                    if self.coolant["Prandtl"] > 0.6:
+                        flowNusseltNumber = 0.664 * np.power(flowReynoldsNumber, 0.5) * np.power(self.coolant["Prandtl"], 1/3)
+
+
+
+
+            if self.systemThermal["Fuel geometry"] == "Spherical":
+                fuelThermalResistance_K_W = np.power(self.fuelPelletRadius_m, 3) / (
+                            4 * self.materials["Fuel thermal conductivity"])
+
+                gapThermalConductivity_W_m_K = self.materials["Gap thermal conductivity"] / (
+                        self.fuelPelletRadius_m * np.log(self.claddingInnerRadius_m / self.fuelPelletRadius_m)
+                )
+                gapThermalResistance_K_W = np.power(self.fuelPelletRadius_m, 3) / (2 * gapThermalConductivity_W_m_K)
+
+                claddingThermalResistance_K_W = np.power(self.fuelPelletRadius_m, 3) * np.log(
+                    self.cladding["Cladding outer radius"] / self.claddingInnerRadius_m) / (
+                                                        2 * self.materials["Cladding thermal conductivity"])
+
+                flowHeatTransferCoefficient_W_m2K = flowNusseltNumber * self.coolant[
+                    "Thermal conductivity"] / self.cladding["Cladding outer radius"]
+
+            elif self.systemThermal["Fuel geometry"] == "Cylindrical":
+                fuelThermalResistance_K_W = np.power(self.fuelPelletRadius_m, 2) / (4 * self.materials["Fuel thermal conductivity"])
+
+                gapThermalConductivity_W_m_K = self.materials["Gap thermal conductivity"] / (
+                    self.fuelPelletRadius_m * np.log(self.claddingInnerRadius_m / self.fuelPelletRadius_m)
+                )
+                gapThermalResistance_K_W = np.power(self.fuelPelletRadius_m, 2) / (2 * gapThermalConductivity_W_m_K)
+
+                claddingThermalResistance_K_W = np.power(self.fuelPelletRadius_m, 2) * np.log(self.cladding["Cladding outer radius"] / self.claddingInnerRadius_m) / (
+                        2 * self.materials["Cladding thermal conductivity"])
+
+                flowHeatTransferCoefficient_W_m2K = flowNusseltNumber * self.coolant["Thermal conductivity"] / self.coreLength_m
+
+                coolantThermalResistance_K_W = np.power(self.fuelPelletRadius_m, 2) / (2 * self.cladding["Cladding outer radius"] * flowHeatTransferCoefficient_W_m2K)
+
+            print(fuelThermalResistance_K_W, gapThermalResistance_K_W, claddingThermalResistance_K_W, coolantThermalResistance_K_W)
+
+            overallThermalResistance_K_W = fuelThermalResistance_K_W + gapThermalResistance_K_W + claddingThermalResistance_K_W + coolantThermalResistance_K_W
+
+            specificPowerLimit_MW_kg = (self.systemThermal["Fuel maximum temperature"] - self.systemThermal["Coolant outlet temperature"]) / (
+                    overallThermalResistance_K_W * self.materials["Fuel density"] * 1e6)
+            print("Specific power MW/kg ", specificPowerLimit_MW_kg)
+            return(specificPowerLimit_MW_kg)
 
         except:
-            pass
+            return(self.systemThermal["Specific power limit"])
 
 
 
@@ -177,7 +248,7 @@ class Reactor:
         fuelBurnt_kg = 0.38 * self.thermalPower_MW * self.operatingLife_yr / self.fuelEnrichment
 
         # Fuel mass limit for neutron damage to fuel
-        fuelMassDamageLimit_kg = ((0.38 * self.thermalPower_MW * self.operatingLife_yr) 
+        self.fuelMassDamageLimit_kg = ((0.38 * self.thermalPower_MW * self.operatingLife_yr)
                                   / self.neutronics["Maximum burnup fraction"])
 
         # Aspect ratio correction factor for neutronics
@@ -187,12 +258,12 @@ class Reactor:
         claddingThickness_m = max(
             self.cladding["Size ratio cladding thickness to radius"] * self.cladding["Cladding outer radius"],
             self.cladding["Minimum cladding thickness"])
-        claddingInnerRadius_m = self.cladding["Cladding outer radius"] - claddingThickness_m
+        self.claddingInnerRadius_m = self.cladding["Cladding outer radius"] - claddingThickness_m
 
         correction_fuelRadius = np.sqrt(self.neutronics["Smear density"] / 0.96)
-        fuelPelletRadius_m = claddingInnerRadius_m * correction_fuelRadius
+        self.fuelPelletRadius_m = self.claddingInnerRadius_m * correction_fuelRadius
 
-        fuelPelletArea_m2 = 3 * np.pi * np.power(fuelPelletRadius_m, 2)
+        fuelPelletArea_m2 = 3 * np.pi * np.power(self.fuelPelletRadius_m, 2)
 
         cellHexagonArea_m2 = 2.6 * np.power(2*self.cladding["Cladding outer radius"] + 5e-4, 2)
 
@@ -210,12 +281,12 @@ class Reactor:
                                    np.sqrt(np.power(initialCriticalMass_kg, 2) + 
                                            (4 * initialCriticalMass_kg * fuelBurnt_kg * (1 - self.fuelEnrichment))))
 
-        fuelMassRequirementNeutronics_kg = finalCriticalMass_kg + fuelBurnt_kg
+        self.fuelMassRequirementNeutronics_kg = finalCriticalMass_kg + fuelBurnt_kg
 
-        fuelMassRequirementPower_kg = (self.thermalPower_MW * self.neutronics["Peaking factor"] / 
+        self.fuelMassRequirementPower_kg = (self.thermalPower_MW * self.neutronics["Peaking factor"] /
                                        self.systemThermal["Specific power limit"])
         
-        self.mass_kg["Fuel"] = max(fuelMassDamageLimit_kg, fuelMassRequirementNeutronics_kg, fuelMassRequirementPower_kg)
+        self.mass_kg["Fuel"] = max(self.fuelMassDamageLimit_kg, self.fuelMassRequirementNeutronics_kg, self.fuelMassRequirementPower_kg)
 
     def calculateModeratorMass_kg(self):
         self.mass_kg["Moderator"] = (
@@ -497,16 +568,34 @@ class Shielding:
 #         r.calculateReactorMass_kg()
 #         spwt[e_i].append(r.mass_kg["Total"])
 #
-# import matplotlib.pyplot as plt
+import matplotlib.pyplot as plt
 # for i in spwt:
 #     plt.plot(pwr, i)
 # #plt.xscale("log")
 # #plt.yscale("log")
 # plt.show()
 
-r1 = Reactor(1/0.042, 7, 0.97, 1.25, "Particle Bed Bimodal ZrH1.7")
+pwr = np.logspace(-1, 1, 9)
+masses = [[],[],[]]
 
-r1.calculateReactorMass_kg()
+for p in pwr:
 
-r1.thermalAnalysis()
+    r1 = Reactor(p, 7, 0.97, 1.25, "Particle Bed Bimodal ZrH1.7")
+    r1.calculateReactorMass_kg()
+    masses[0].append(r1.fuelMassDamageLimit_kg)
+    masses[1].append(r1.fuelMassRequirementNeutronics_kg)
+    masses[2].append(r1.fuelMassRequirementPower_kg)
+
+plt.plot(pwr, masses[0], label="Fuel damage")
+plt.plot(pwr, masses[1], label="Neutronics")
+plt.plot(pwr, masses[2], label="Power limit (0.025MW/kg_fuel", c="k")
+plt.legend()
+plt.xscale("log")
+plt.show()
+
+
+#print(r1.fuelMassDamageLimit_kg, r1.fuelMassRequirementNeutronics_kg, r1.fuelMassRequirementPower_kg)
+
+
+#r1.thermalAnalysis()
 
