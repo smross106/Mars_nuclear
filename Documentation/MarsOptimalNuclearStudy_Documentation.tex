@@ -1,0 +1,228 @@
+\documentclass[12pt]{article}
+\usepackage[a4paper, margin=25mm]{geometry}
+%\pagenumbering{roman}
+
+\usepackage{style} % Uses Times Roman font (either newtx or times package)
+\usepackage{url}
+\usepackage{latexsym}
+\usepackage{amsmath, amsthm, amsfonts}
+\usepackage{graphicx}
+\usepackage{lipsum}
+\usepackage{multirow}
+\usepackage{multicol}
+\usepackage{appendix}
+\usepackage{lipsum}
+%\usepackage[utf8]{inputenc}
+\usepackage{gensymb}
+\usepackage{courier}
+\usepackage{setspace}
+\usepackage{siunitx}
+\usepackage{afterpage}
+\usepackage{placeins}
+\usepackage{lscape}
+\usepackage{outlines}
+
+
+
+
+\numberwithin{equation}{section}
+\counterwithin{figure}{section}
+\counterwithin{table}{section}
+
+\usepackage{parskip}
+
+\usepackage{subfig}
+\usepackage{titlesec}
+
+\usepackage{listings}
+
+\usepackage{amssymb}% http://ctan.org/pkg/amssymb
+\usepackage{pifont}% http://ctan.org/pkg/pifont
+\newcommand{\cmark}{\ding{51}}%
+\newcommand{\xmark}{\ding{55}}%
+
+%\setlength{\textfloatsep}{0pt}
+\usepackage[notocbasic]{nomencl}
+
+
+\usepackage[sorting=none, style=numeric-comp]{biblatex}
+
+\addbibresource{refs.bib}
+%\renewcommand*{\bibfont}{\small}
+
+\usepackage{textcomp}
+
+\begin{document}
+
+\author{isru laddie}
+\title{Martian Optimal Nuclear Study \\ Methodology}
+\maketitle
+
+\section{Overview}
+
+MONS is a project built around optimisation of nuclear reactors for the Martian context.
+
+\section{Reactor Model}
+
+MONS' reactor model is ripped largely from the RSMASS and RSMASS-D codes. The following describes this model.
+
+\subsection{Fuel Section}
+
+\subsubsection{Fuel Burnup}
+
+The mass of fuel burnt up $M_B$ is calculated as
+\begin{equation}
+    M_{f, B} = \frac{0.38 P T}{\epsilon}
+\end{equation}
+
+ \subsection{Fuel Mass Based on Fuel Damage}
+Fuel damage will limit the fraction of fuel allowed to burn up ($\beta$) with a dependence on the smear density ($SD$). These are assumed to correlate as follows:
+\begin{align}
+    \beta = 0.24 - 0.2 SD \\
+    M_{f, F} = \frac{0.38 P T P_F}{\beta}
+\end{align}
+\subsubsection{Fuel Mass Based on Neutronics}
+
+The neutronic-limited fuel mass calculates how much fuel is needed to maintain criticality, given the assumptions of the SP-100 reactor geometry and materials. This requires a more in-depth analysis of the fuel geometry.
+
+The cladding thickness is calculated, adjusted based on a minimum manufacturable thickness (0.1mm) and then used to find the cladding inner radius.
+
+\begin{equation}
+    t_c = C_c r_{oc}
+\end{equation}
+
+\begin{equation}
+    t_c=\begin{cases}
+			5 \times 10^{-4}, & \text{if $t_c < 5 \times 10^{-4}$ \unit{\metre}}\\
+            t_c, & \text{otherwise}
+		 \end{cases}
+\end{equation}
+
+\begin{equation}
+    r_{ic} = r_{oc} - t_c
+\end{equation}
+
+The fuel pellet radius is then found, using an assumed theoretical density of 0.96.
+
+\begin{equation}
+    r_f = \sqrt{\frac{SD}{0.96}} r_{ic}
+\end{equation}
+
+This is used to calculate the cross-sectional area of fuel in the core, the pitch of the hexagonal fuel pin grid, and then the volume fraction of fuel in the core. This includes two parameters - the assumes thickness of spacers between fuel pins, and the fraction of core pins dedicated to fuel ($C_{FP}=0.7$) rather than control rods and instrumentation.
+
+\begin{align}
+    A_f &= 3 \pi r_f^2 \\
+    A_h &= 2.6 (2 r_{oc} + 5\times 10^{-4})^2 \\
+    VF &= C_{FP} \frac{A_f}{A_h}
+\end{align}
+
+A number of correct terms are then applied to the reference critical mass - these represent the contribution of (respectively) the core aspect ratio, the volume fraction of the fuel and the enrichment of the fuel. The evaluation of the reference critical mass is below.
+
+\begin{align}
+    M_{C}^0  &= M_{CR} C_\epsilon C_a C_{VF} C_{misc} \text{ where} \\
+    C_\epsilon &= \frac{1}{\epsilon^2} \\
+    C_a &= \frac{1}{3} ( 2.34 a^{2/3} + a^{-4/3}) \\
+    C_{VF} &= \left( \frac{5431}{VF \rho_F} \right) ^ {1.5} \\
+    C_{misc} &= \text{Miscellaneous effects, usually $1.0$}
+\end{align}    
+
+The end-of-life critical mass is then calculated from this start-of-life critical mass and the burnt fuel $M_B$, and then the neutronics-limited critial mass $M_E$ is calculated.
+
+\begin{align}
+    M_C &= \frac{1}{2} \left( M_C^0 + \sqrt{(M_C^0)^2 + 4 M_C^0 M_B (1 - \epsilon)} \right) \\
+    M_{f,E} &= M_C + M_{f,B}
+\end{align}
+
+\paragraph{Reference Critical Mass}
+
+The reference critical mass $M_{CR}$ in the above equations drives the fuel mass for certain sizes of reactor, and appears as a magic number. It can be found in one of two ways:
+
+\begin{enumerate}
+    \item RSMASS-D provides the value of $M_CR$ for a liquid metal cooled fast reactor. This might be reasonably used for other fast reactors.
+    \item RSMASS provides Figure \ref{fig:rsmass_critical_mass} as a means to calculate the reference critical mass for thermalised cores with a range of moderators and moderation mass ratios. \textbf{These masses must be increased by a factor of 3.96, due to a difference in the calculation of $C_{VF}$ between RSMASS and RSMASS-D.}
+\end{enumerate}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.7\linewidth]{RSMASS_critical_mass.png}
+    \caption{Original caption: Critical Uranium Mass vs Moderator-To-Fuel Ratios for 93\% Enriched Fuel and Various Moderators. A BeO Reflector (Thickness = 1/2 Core Radius) and UC Fuel assumed for all moderators \\ \textbf{Values must be scaled up by 3.96 to be valid in RSMASS-D equations}}
+    \label{fig:rsmass_critical_mass}
+\end{figure}
+
+\subsection{Fuel Mass Based on Thermal Considerations}
+
+The final calculation for fuel is based on thermal limits. RSMASS-D provides these limits for cylindrical fuel elements, which are reproduced here. One key goal of MONS is extending this calculation to other fuel geometries (the fuel particle-in-frit of the Timberwind reactor) and including a diret calculation of the cladding-to-coolant heat transfer coefficient with a range of coolants. 
+
+RSMASS-D uses a volume-adjusted thermal resistance ($R^T$) argument to find the limiting power density in the fuel. The thermal resistance of the fuel centreline to edge ($R_f^T$), fuel-cladding gap ($R_g^T$), cladding ($R_c^T$) and coolant ($R_q^T$) are calculated as follows.
+
+\begin{align}
+    R_f^T &= r_f^2 / 4 k_f \\
+    R_g^T &= r_f / 2 k_g \\
+    R_c^T &= \frac{r_f^2 \ln(r_{oc} / r_{ic}}{2 k_c} \\
+    R_q^T &= r_f^2 / 2 r_{oc} h_c \\
+    R_T^T &= R_f^T + R_g^T + R_c^T + R_q^T
+\end{align}
+
+where $k_g$ is the thermal resistance of the fuel-cladding gap across a thin layer of helium.
+\begin{equation}
+    k_g = \frac{k_{\text{He}}}{r_f \ln(r_{ic} / r_f)}
+\end{equation}
+
+The sum of these four thermal resistance terms is then taken, and this divided by fuel density to find the maximum fuel specific power in \unit{\mega\watt / \kilo\gram}.
+
+\begin{align}
+    P_s &= \frac{T_{f, max} - T_{q, out}}{\rho_f R_T^T \times 10^6} \\
+    M_{f,P} &= \frac{P P_f}{P_s}
+\end{align}
+
+\subsubsection{Limiting Fuel Mass}
+
+The mass of fuel in the reactor is simply taken as the greatest of the fuel requirements based on fuel damage, neutronic or thermal limits.
+
+\begin{equation}
+    M_f = \max( M_{f, F}, M_{f, E}, M_{f, P} )
+\end{equation}
+
+\newpage
+
+\renewcommand\nomgroup[1]{%
+  \item[\bfseries
+  \ifstrequal{#1}{I}{Design inputs}{%
+  \ifstrequal{#1}{G}{Geometry}{%
+  \ifstrequal{#1}{R}{Reactor parameters}{%
+  \ifstrequal{#1}{S}{Subscripts}{}}}}%
+]}
+
+\makenomenclature
+\nomenclature[I]{$P$}{Thermal power [\unit{\mega\watt}]}
+\nomenclature[I]{$T$}{Operating life [year]}
+\nomenclature[I]{$\epsilon$}{Fuel enrichment [-]}
+\nomenclature[I]{$a$}{Core aspect ratio (length/diameter) [-]}
+\nomenclature[I]{$r_{oc}$}{Cladding outer radius [\metre]}
+
+\nomenclature[G]{$t$}{Thickness [\unit{\metre}]}
+\nomenclature[G]{$r$}{Radius [\unit{\metre}]}
+\nomenclature[G]{$L$}{Length [\unit{\metre}]}
+\nomenclature[G]{$M$}{Mass [\unit{\kilo\gram}]}
+\nomenclature[G]{$C$}{Correction factor [-]}
+
+\nomenclature[R]{$\beta$}{Allowable burnup [-]}
+\nomenclature[R]{$SD$}{Smear density [-]}
+\nomenclature[R]{$P_F$}{Core spatial peak/average power [-]}
+
+
+\nomenclature[S]{$_C$}{Cladding}
+\nomenclature[S]{$_F$}{Fuel}
+\nomenclature[S]{$_o$}{Outer (radius, diameter)}
+\nomenclature[S]{$_i$}{Inner (radius, diameter)}
+\nomenclature[S]{$_{CR}$}{Critical mass}
+\nomenclature[S]{$^0$}{Initial}
+
+
+
+
+\printnomenclature
+
+% \printbibliography
+
+\end{document}
