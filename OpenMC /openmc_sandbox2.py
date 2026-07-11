@@ -11,12 +11,27 @@ def run_calc(fuel_radius, reflector_thickness_radius=0.5):
     # =============================================================================
     # MATERIALS
     # =============================================================================
-
+    enrichment = 0.97
     fuel = openmc.Material(name='UO2 Fuel')
+    """  
     fuel.set_density('g/cm3', 5)
     fuel.add_nuclide('U235', 0.97)  # 97% enriched
     fuel.add_nuclide('U238', 0.03)
-    fuel.add_element('O', 2.0)
+    fuel.add_element('O', 2.0)"""
+    # Uranium oxide/tungsten cermet
+    # 60%vol UO2 with density 10.97g/cm3 = 46.1%wt
+    # 40%vol W with density 19.3g/cm3 = 53.95%wt
+    # Average density 14.3g/cm2
+    fuel.add_element('W',  53.95, 'wo')
+    uranium_average_molar_weight = (235*enrichment) + (238 * (1-enrichment))
+    weight_fraction_U = 0.461 * uranium_average_molar_weight / (uranium_average_molar_weight+32)
+    weight_fraction_O = 0.461 * 32 / (uranium_average_molar_weight + 32)
+    fuel.add_element('O', weight_fraction_O, 'wo')
+    fuel.add_nuclide('U235', weight_fraction_U*enrichment, 'wo')
+    fuel.add_nuclide('U235', weight_fraction_U * (1-enrichment), 'wo')
+
+    fuel.set_density('g/cm3', 14.3)
+    fuel.temperature = 2000#
     fuel.temperature = 900
 
     reflector = openmc.Material(name="BeO reflector")
