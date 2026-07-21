@@ -273,7 +273,8 @@ def make_hex_pin_reactor(fuel_type="UO2", coolant_type="H2O", reflector_type="Be
     gc.collect()
 
 def make_equivalent_spherical_reactor(fuel_type="UO2", coolant_type="H2O", reflector_type="BeO", reflector_thickness=1.5,
-                                      ring_count=5, enrichment=0.97, hex_pitch=2.5, pin_size=1.0, clad_thickness=0.129):
+                                      ring_count=5, enrichment=0.97, hex_pitch=2.5, pin_size=1.0, clad_thickness=0.129,
+                                      return_fuelmass=False):
     if hex_pitch < (pin_size+clad_thickness)*2:
         print("")
         return()
@@ -430,6 +431,10 @@ def make_equivalent_spherical_reactor(fuel_type="UO2", coolant_type="H2O", refle
 
     homogenised_material = openmc.Material.mix_materials([fuel, clad, coolant], [fuel_volume_frac, clad_volume_frac, coolant_volume_frac], 'vo')
 
+    if return_fuelmass:
+        print(fuel_volume*fuel.density, ",")
+        return
+
 
     materials = openmc.Materials([homogenised_material, reflector])
 
@@ -502,4 +507,4 @@ for i1 in reflector_thickness_range:
                     #                     coolant_type="NaK", fuel_type="UW", reflector_type="C")
                     make_equivalent_spherical_reactor(reflector_thickness=i1, ring_count=i2, enrichment=i3, hex_pitch=i4,
                                          pin_size=i5, clad_thickness=i5 * 0.129,
-                                         coolant_type="HeXe", fuel_type="UO2", reflector_type="BeO")
+                                         coolant_type="Li", fuel_type="UW", reflector_type="C")
